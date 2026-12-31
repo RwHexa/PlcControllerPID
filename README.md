@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/logo.png" alt="Projekt Logo" width="120" />
+  <img src="assets/logorw96.png" alt="Projekt Logo" width="120" />
 </p>
 
 <h1 align="center">Raumtemperaturregelung mit ESP32 &amp; OpenPLC 4.3.2</h1>
@@ -180,9 +180,12 @@ void loop() {
 
 **Signalfluss (von links nach rechts über `EN` -> `ENO`):**
 1. **`READ_2X_DS18B20`:** Liest `rTemp1`, `rTemp2` und `iSensorCount` von `PIN = 4`.
-2. **`ADD` &amp; `DIV`:** Addiert `rTemp1 + rTemp2` zu `rTempSumme` und teilt durch `rTeiler` (`2.0`) $ightarrow$ `rTempMittel`.
-3. **`PID0`:** Regelt `PV := rTempMittel` auf `SP := 22.0` (`KP := -5.0`, `TR := 60.0`, `TD := 0.0`, `CYCLE := T#500ms`) $ightarrow$ `rPID_OUT`.
-4. **`LIMIT`:** Begrenzt `rPID_OUT` zwischen `rMinDrehzahl` (`20.0`) und `rMaxDrehzahl` (`100.0`) $ightarrow$ `rFU_Prozent`.
+2. **`ADD` &amp; `DIV`:** Addiert `rTemp1 + rTemp2` zu `rTempSumme` und teilt durch `rTeiler` (`2.0`) $
+ightarrow$ `rTempMittel`.
+3. **`PID0`:** Regelt `PV := rTempMittel` auf `SP := 22.0` (`KP := -5.0`, `TR := 60.0`, `TD := 0.0`, `CYCLE := T#500ms`) $
+ightarrow$ `rPID_OUT`.
+4. **`LIMIT`:** Begrenzt `rPID_OUT` zwischen `rMinDrehzahl` (`20.0`) und `rMaxDrehzahl` (`100.0`) $
+ightarrow$ `rFU_Prozent`.
 5. **`MUL` &amp; `TO_UINT`:** Multipliziert `rFU_Prozent` mit `rFaktor_PWM` (`655.35`) und wandelt das Ergebnis in `wFU_Sollwert` (`%QW0`) um.
 
 ---
