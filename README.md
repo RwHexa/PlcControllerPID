@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/logorw96.png" alt="Projekt Logo" width="120" />
+  <img src="assets/logo.png" alt="Projekt Logo" width="120" />
 </p>
 
 <h1 align="center">Raumtemperaturregelung mit ESP32 &amp; OpenPLC 4.3.2</h1>
@@ -32,7 +32,10 @@
 ## Projektübersicht
 
 * **Istwert-Erfassung:** Zwei digitale Temperatursensoren vom Typ **DS18B20** erfassen die Raumtemperatur an zwei verschiedenen Standorten über einen gemeinsamen 1-Wire-Bus. Im SPS-Programm wird daraus der Mittelwert gebildet.
-* **PI-Regelung (Kühlbetrieb):** Der integrierte IEC-61131-3-Baustein `PID` vergleicht die gemittelte Raumtemperatur (`PV`) mit dem Sollwert (`SP = 22.0 °C`). Da bei steigender Temperatur die Lüfterdrehzahl zunehmen muss, arbeitet der Regler invertiert (`KP = -5.0`, `TR = 60.0`, `TD = 0.0`).
+* **PI-Regelung (OpenPLC-4.3.2-spezifische PID-Implementierung):** Der integrierte Baustein `PID` vergleicht die gemittelte Raumtemperatur (`PV`) mit dem Sollwert (`SP = 22.0 °C`).
+  * Da die OpenPLC-Bausteinquelle `pid.st` mit `ERROR := PV - SP` (Istwert minus Sollwert) rechnet, ist `ERROR` bei zu warmem Raum bereits positiv – daher wird ein **positives `KP = 5.0`** verwendet.
+  * Da der interne `INTEGRAL`-Baustein die Zykluszeit in **Millisekunden** aufsummiert (`TIME_TO_MS(CYCLE)`), wird `TR` ebenfalls in Millisekunden angegeben (**`TR = 600000.0`** entspricht 600 s = 10 min für die träge Raumluft).
+  * Im Handbetrieb (`AUTO = FALSE`) gibt der Baustein `KP * X0` aus – für 20 % Mindestdrehzahl wird daher **`X0 = 4.0`** (`20.0 / 5.0`) gesetzt.
 * **Motorschutz &amp; 0–10 V Ansteuerung:** Das Reglerausgangssignal wird per `LIMIT` auf **20 % bis 100 %** begrenzt (Schutz des Lüftermotors vor Überhitzung bei zu geringer Drehzahl) und über den Ausgang `%QW0` (GPIO 25) als 16-Bit-PWM-Signal (`0–65535`) an ein **PWM-zu-0-10V-Konvertermodul** für den Frequenzumrichter (FU) ausgegeben.
 
 ---
@@ -180,12 +183,9 @@ void loop() {
 
 **Signalfluss (von links nach rechts über `EN` -> `ENO`):**
 1. **`READ_2X_DS18B20`:** Liest `rTemp1`, `rTemp2` und `iSensorCount` von `PIN = 4`.
-2. **`ADD` &amp; `DIV`:** Addiert `rTemp1 + rTemp2` zu `rTempSumme` und teilt durch `rTeiler` (`2.0`) $
-ightarrow$ `rTempMittel`.
-3. **`PID0`:** Regelt `PV := rTempMittel` auf `SP := 22.0` (`KP := -5.0`, `TR := 60.0`, `TD := 0.0`, `CYCLE := T#500ms`) $
-ightarrow$ `rPID_OUT`.
-4. **`LIMIT`:** Begrenzt `rPID_OUT` zwischen `rMinDrehzahl` (`20.0`) und `rMaxDrehzahl` (`100.0`) $
-ightarrow$ `rFU_Prozent`.
+2. **`ADD` &amp; `DIV`:** Addiert `rTemp1 + rTemp2` zu `rTempSumme` und teilt durch `rTeiler` (`2.0`) $ightarrow$ `rTempMittel`.
+3. **`PID0`:** Regelt `PV := rTempMittel` auf `SP := 22.0` (`KP := 5.0`, `TR := 600000.0` [ms], `TD := 0.0`, `X0 := 4.0`, `CYCLE := T#500ms`) $ightarrow$ `rPID_OUT`.
+4. **`LIMIT`:** Begrenzt `rPID_OUT` zwischen `rMinDrehzahl` (`20.0`) und `rMaxDrehzahl` (`100.0`) $ightarrow$ `rFU_Prozent`.
 5. **`MUL` &amp; `TO_UINT`:** Multipliziert `rFU_Prozent` mit `rFaktor_PWM` (`655.35`) und wandelt das Ergebnis in `wFU_Sollwert` (`%QW0`) um.
 
 ---
@@ -197,10 +197,11 @@ ightarrow$ `rFU_Prozent`.
    * Im Upload-Dialog *Compile only mode* deaktivieren und flashen (bei `Connecting...` ggf. kurz die `BOOT`-Taste drücken).
 2. **Kalibrierung des PWM-zu-0-10V-Wandlers (ohne Motorfreigabe):**
    * Jumper auf dem Wandlermodul auf **3,3 V** setzen.
-   * Im Live-Debugger (Brillen-Symbol) Handbetrieb aktivieren (`InpSPS1 = FALSE`, `X0 = 100.0`) und am Spindeltrimmer des Wandlers drehen, bis am Ausgang exakt **10,00 V DC** anliegen.
-   * Danach Automatikbetrieb wieder aktivieren (`InpSPS1 = TRUE`, `X0 = 19.5`). Bei 20 % Mindestdrehzahl müssen nun **2,00 V DC** messbar sein.
+   * Im Live-Debugger (Brillen-Symbol) Handbetrieb aktivieren (`InpSPS1 = FALSE`) und `X0 = 20.0` setzen (`XOUT = KP * X0 = 5.0 * 20.0 = 100.0 %`). Am Spindeltrimmer des Wandlers drehen, bis am Ausgang exakt **10,00 V DC** anliegen.
+   * Danach Automatikbetrieb wieder aktivieren (`InpSPS1 = TRUE`) und `X0 = 4.0` einstellen (`5.0 * 4.0 = 20.0 %` Handwert; bei 20 % Minimum müssen nun **2,00 V DC** anliegen).
 3. **Regler-Feintuning:**
-   * Schwingt die Drehzahl zu stark: `KP_Wert` betragsmäßig reduzieren (z. B. `-3.0`) oder `TR_Wert` erhöhen (z. B. `90.0`).
+   * **Drehzahl schwingt:** `KP_Wert` verkleinern (z. B. `3.0`, dann `X0 = 20.0 / 3.0 = 6.67` für 20 % Handbetrieb) oder `TR_Wert` vergrößern (z. B. `900000.0` = 900 s).
+   * **Regler reagiert zu träge:** `KP_Wert` vergrößern (z. B. `8.0`, dann `X0 = 20.0 / 8.0 = 2.5`) oder `TR_Wert` verkleinern (z. B. `400000.0` = 400 s).
 
 ---
 
@@ -211,7 +212,8 @@ ightarrow$ `rFU_Prozent`.
 │   ├── logo.png                  # Projekt-Logo (oben eingebunden)
 │   └── screenshots/              # Screenshots aus OpenPLC (KOP & Pin Mapping)
 ├── docs/
-│   └── Raumtemperaturregelung_ESP32_OpenPLC-v3.pdf
+│   ├── Raumtemperaturregelung_ESP32_OpenPLC-v4.pdf
+│   └── Abhandlung_PID_Baustein_OpenPLC-v2.pdf
 ├── openplc_project/              # OpenPLC 4.3.2 Projektdateien
 └── README.md                     # Diese Datei
 ```
