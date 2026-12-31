@@ -1,0 +1,1048 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Raumtemperatur-Regelung – Technische Anleitung (ESP32 &amp; OpenPLC 4.3.2)</title>
+  <style>
+    :root {
+      --navy: #1b365d;
+      --red: #c83737;
+      --teal: #006d77;
+      --text: #22262e;
+      --muted: #5a6577;
+      --bg-light: #f3f6fa;
+      --border: #d5dde8;
+      --warn-bg: #fdeded;
+      --info-bg: #e9f4f8;
+      --code-bg: #1e222a;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: "Segoe UI", Arial, Helvetica, sans-serif;
+      background: #111827;
+      color: var(--text);
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+    }
+
+    .deck-wrapper {
+      width: min(96vw, calc(90vh * 16 / 9));
+      aspect-ratio: 16 / 9;
+      position: relative;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.55);
+      border-radius: 8px;
+      overflow: hidden;
+      background: #ffffff;
+    }
+
+    .slide {
+      display: none;
+      width: 100%;
+      height: 100%;
+      padding: 0;
+      flex-direction: column;
+      background: #ffffff;
+      position: relative;
+    }
+
+    .slide.active {
+      display: flex;
+    }
+
+    /* Titelfolie */
+    .slide.title-slide {
+      background: var(--navy);
+      color: #ffffff;
+      padding: 4.5% 5.5%;
+      justify-content: space-between;
+      border-bottom: 8px solid var(--red);
+    }
+
+    .title-grid {
+      display: grid;
+      grid-template-columns: 1.25fr 0.95fr;
+      gap: 3%;
+      align-items: center;
+      flex: 1;
+    }
+
+    .title-logo {
+      height: 78px;
+      width: auto;
+      margin-bottom: 18px;
+    }
+
+    .title-slide h1 {
+      font-size: clamp(26px, 3.1vw, 44px);
+      line-height: 1.15;
+      margin-bottom: 12px;
+      color: #ffffff;
+    }
+
+    .title-slide h2 {
+      font-size: clamp(14px, 1.4vw, 20px);
+      font-weight: 400;
+      color: #cbd5e1;
+      margin-bottom: 22px;
+    }
+
+    .status-box {
+      background: rgba(255, 255, 255, 0.09);
+      border-left: 5px solid var(--teal);
+      padding: 14px 18px;
+      border-radius: 6px;
+      font-size: clamp(12px, 1.05vw, 15px);
+      line-height: 1.5;
+    }
+
+    .status-box a {
+      color: #93c5fd;
+      text-decoration: none;
+    }
+
+    .hero-img {
+      width: 100%;
+      max-height: 360px;
+      object-fit: contain;
+      filter: drop-shadow(0 12px 24px rgba(0, 0, 0, 0.45));
+    }
+
+    /* Standard-Header & Footer */
+    .slide-header {
+      background: var(--navy);
+      color: #ffffff;
+      padding: 1.4% 3.5%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 4px solid var(--red);
+      min-height: 13%;
+    }
+
+    .slide-header h2 {
+      font-size: clamp(18px, 1.9vw, 26px);
+      font-weight: 700;
+    }
+
+    .slide-header p {
+      font-size: clamp(11px, 0.95vw, 13.5px);
+      color: #cbd5e1;
+      margin-top: 2px;
+    }
+
+    .header-logo {
+      height: 46px;
+      width: auto;
+      background: rgba(255, 255, 255, 0.95);
+      border-radius: 50%;
+      padding: 2px;
+    }
+
+    .slide-body {
+      flex: 1;
+      padding: 2.2% 3.5%;
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-start;
+      gap: 14px;
+      overflow: hidden;
+    }
+
+    .slide-footer {
+      padding: 0.9% 3.5%;
+      border-top: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      font-size: clamp(10px, 0.85vw, 12px);
+      color: var(--muted);
+      background: #fafbfd;
+    }
+
+    /* Layout-Komponenten */
+    .cols-3 {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 16px;
+      flex: 1;
+    }
+
+    .cols-2 {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 18px;
+      flex: 1;
+    }
+
+    .cols-hw {
+      display: grid;
+      grid-template-columns: 1.35fr 0.85fr;
+      gap: 20px;
+      flex: 1;
+      align-items: stretch;
+    }
+
+    .card {
+      background: var(--bg-light);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 14px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .card h3 {
+      color: var(--navy);
+      font-size: clamp(13px, 1.2vw, 17px);
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 6px;
+    }
+
+    .card.warn {
+      background: var(--warn-bg);
+      border-color: var(--red);
+      border-left: 6px solid var(--red);
+    }
+
+    .card.warn h3 { color: var(--red); border-color: #f3c4c4; }
+
+    .card.info {
+      background: var(--info-bg);
+      border-color: var(--teal);
+      border-left: 6px solid var(--teal);
+    }
+
+    ul, ol {
+      padding-left: 20px;
+      font-size: clamp(12px, 1.05vw, 15px);
+      line-height: 1.48;
+    }
+
+    li { margin-bottom: 6px; }
+
+    .flow-bar {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 10px;
+      background: var(--info-bg);
+      border: 1px solid var(--teal);
+      border-radius: 8px;
+      padding: 12px;
+    }
+
+    .flow-step {
+      background: var(--navy);
+      color: #ffffff;
+      border-radius: 6px;
+      padding: 10px 8px;
+      text-align: center;
+      font-size: clamp(11px, 0.95vw, 13.5px);
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .flow-step:last-child { background: var(--teal); }
+
+    /* Tabellen */
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: clamp(10.5px, 0.92vw, 13.5px);
+    }
+
+    th {
+      background: var(--navy);
+      color: #ffffff;
+      text-align: left;
+      padding: 7px 10px;
+      font-weight: 600;
+    }
+
+    td {
+      padding: 6px 10px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: middle;
+    }
+
+    tr:nth-child(even) td { background: var(--bg-light); }
+
+    code {
+      font-family: Consolas, "Courier New", monospace;
+      background: rgba(27, 54, 93, 0.08);
+      padding: 1px 5px;
+      border-radius: 4px;
+      font-size: 0.92em;
+    }
+
+    pre {
+      background: var(--code-bg);
+      color: #e6edf3;
+      font-family: Consolas, "Courier New", monospace;
+      font-size: clamp(10.5px, 0.92vw, 13.5px);
+      line-height: 1.35;
+      padding: 14px 16px;
+      border-radius: 8px;
+      overflow: auto;
+      height: 100%;
+      border-top: 3px solid var(--teal);
+    }
+
+    .screenshot-box {
+      flex: 1;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: #16191f;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 8px;
+      overflow: hidden;
+      min-height: 0;
+    }
+
+    .screenshot-box.light {
+      background: #ffffff;
+      padding: 10px;
+    }
+
+    .screenshot-box img {
+      max-width: 100%;
+      max-height: 100%;
+      object-fit: contain;
+      border-radius: 4px;
+    }
+
+    .img-fallback {
+      color: #cbd5e1;
+      font-size: 13px;
+      text-align: center;
+      padding: 12px;
+      display: none;
+    }
+
+    .screenshot-box.light .img-fallback {
+      color: var(--muted);
+    }
+
+    /* Steuerleiste unten */
+    .controls {
+      margin-top: 10px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      color: #e2e8f0;
+      font-size: 13px;
+    }
+
+    .controls button {
+      background: #1f2937;
+      color: #ffffff;
+      border: 1px solid #374151;
+      padding: 6px 14px;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 13px;
+    }
+
+    .controls button:hover { background: var(--navy); }
+
+    /* Drucken / PDF-Export */
+    @media print {
+      @page { size: A4 landscape; margin: 0; }
+      body { background: #ffffff; display: block; height: auto; overflow: visible; }
+      .controls { display: none !important; }
+      .deck-wrapper {
+        width: 100%;
+        aspect-ratio: auto;
+        box-shadow: none;
+        border-radius: 0;
+      }
+      .slide {
+        display: flex !important;
+        width: 100vw;
+        height: 100vh;
+        page-break-after: always;
+        break-after: page;
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+      }
+    }
+  </style>
+</head>
+<body>
+
+<div class="deck-wrapper">
+
+  <!-- FOLIE 1: TITEL -->
+  <section class="slide title-slide active">
+    <div class="title-grid">
+      <div>
+        <img src="logo.png" alt="Rw Logo" class="title-logo" onerror="this.style.display='none'" />
+        <h1>Raumtemperatur-Regelung</h1>
+        <h2>Technische Anleitung &amp; Projektdokumentation mit ESP32 WROOM &amp; OpenPLC Editor 4.3.2</h2>
+        <div class="status-box">
+          <strong>Projektstatus:</strong> Software fertiggestellt &amp; fehlerfrei für <code>ESP32 WROOM</code> kompiliert (<em>Compilation complete</em>).<br>
+          <strong>Nächster Schritt:</strong> Hardware-Beschaffung (ESP32 WROOM) &amp; Live-Inbetriebnahme.<br>
+          <strong>GitHub:</strong> <a href="https://github.com/RwHexa/PlcControllerPID" target="_blank">https://github.com/RwHexa/PlcControllerPID</a>
+        </div>
+      </div>
+      <div style="text-align:center;">
+        <img src="esp32.png" alt="ESP32 WROOM DevKit" class="hero-img" onerror="this.style.display='none'" />
+      </div>
+    </div>
+    <div style="font-size:12px; color:#94a3b8; display:flex; justify-content:space-between;">
+      <span>Technische Dokumentation: Hardware, Schaltplan, C++-Baustein, KOP &amp; Inbetriebnahme</span>
+      <span>Folie 1 / 15</span>
+    </div>
+  </section>
+
+  <!-- FOLIE 2: PROJEKTZIEL -->
+  <section class="slide">
+    <header class="slide-header">
+      <div>
+        <h2>1. Projektziel &amp; Systemarchitektur</h2>
+        <p>Automatische Regelung der Raumtemperatur über die Drehzahl eines Lüfters</p>
+      </div>
+      <img src="logo.png" alt="Logo" class="header-logo" onerror="this.style.display='none'" />
+    </header>
+    <div class="slide-body">
+      <div class="cols-3">
+        <div class="card">
+          <h3>Istwert-Erfassung (1-Wire)</h3>
+          <ul>
+            <li>Zwei digitale Temperatursensoren <strong>DS18B20</strong> an zwei Standorten im Raum.</li>
+            <li>Gemeinsamer <strong>1-Wire-Bus</strong> an <code>GPIO 4</code>.</li>
+            <li>Nicht-blockierende Abfrage im C++-Baustein (<code>Read_2x_DS18B20</code>).</li>
+            <li>Mittelwertbildung (<code>rTempMittel</code>) direkt im SPS-Programm.</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h3>PI-Regelung (PID0)</h3>
+          <ul>
+            <li>Standard-<code>PID</code>-Baustein ohne D-Anteil (<code>TD_Wert = 0.0</code>).</li>
+            <li>Vergleich gemittelter Istwert (<code>PV</code>) mit Sollwert (z. B. <code>22,0 °C</code>).</li>
+            <li>Invertierte Wirkrichtung: steigende Temperatur &rarr; höhere Drehzahl.</li>
+            <li>Daher negativer Proportionalbeiwert (<code>KP_Wert = -5.0</code>).</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h3>Stellglied-Ansteuerung</h3>
+          <ul>
+            <li>Begrenzung auf <strong>20 % bis 100 %</strong> zum Schutz vor Überhitzung des Lüftermotors.</li>
+            <li>Skalierung auf <strong>16-Bit-PWM</strong> (<code>0–65535</code>) an <code>GPIO 25</code> (<code>%QW0</code>).</li>
+            <li>PWM-zu-0-10V-Wandler liefert Sollwert an Frequenzumrichter (FU).</li>
+          </ul>
+        </div>
+      </div>
+      <div class="flow-bar">
+        <div class="flow-step">2x DS18B20<br>(GPIO 4)</div>
+        <div class="flow-step">Mittelwert &amp;<br>PI-Regler (PID0)</div>
+        <div class="flow-step">LIMIT 20–100 %<br>&amp; 16-Bit-PWM</div>
+        <div class="flow-step">Wandler 0–10 V<br>(GPIO 25 / %QW0)</div>
+        <div class="flow-step">Frequenzumrichter<br>&amp; Lüftermotor</div>
+      </div>
+    </div>
+    <footer class="slide-footer">
+      <span>Raumtemperatur-Regelung | https://github.com/RwHexa/PlcControllerPID</span>
+      <span>Folie 2 / 15</span>
+    </footer>
+  </section>
+
+  <!-- FOLIE 3: HARDWARE & ESP32 -->
+  <section class="slide">
+    <header class="slide-header">
+      <div>
+        <h2>2. Hardware-Komponenten &amp; ESP32 WROOM</h2>
+        <p>Steuerung, Sensorik, Signalwandlung und Leistungsteil</p>
+      </div>
+      <img src="logo.png" alt="Logo" class="header-logo" onerror="this.style.display='none'" />
+    </header>
+    <div class="slide-body">
+      <div class="cols-hw">
+        <div class="card">
+          <h3>Schnittstellen &amp; Anschlussbelegung</h3>
+          <ul>
+            <li><strong>ESP32 WROOM DevKit:</strong> SPS-Target unter OpenPLC 4.3.2 (max. <strong>3,3 V</strong> Logikpegel).</li>
+            <li><strong>GPIO 4 (1-Wire-Bus):</strong> Datenleitung <code>DQ</code> für beide DS18B20 + <strong>4,7 k&Omega; Pull-Up</strong> gegen <code>3.3V</code> (bei Kabellängen &gt; 5 m: <strong>2,2 k&Omega;</strong>).</li>
+            <li><strong>GPIO 25 (<code>%QW0</code>):</strong> 16-Bit-PWM-Ausgang (<code>0–65535</code>) zum PWM/DIN+-Eingang des 0–10V-Wandlers.</li>
+            <li><strong>DS18B20 Adernfarben (wasserdicht):</strong><br>Rot = <code>VCC (3,3 V)</code> &nbsp;|&nbsp; Gelb/Weiß = <code>DQ (Daten)</code> &nbsp;|&nbsp; Schwarz = <code>GND</code>.</li>
+            <li><strong>PWM-0-10V-Modul:</strong> Eigene <code>12 V</code> oder <code>24 V DC</code> Versorgung (häufig aus 24 V Hilfsspannung des FU).</li>
+            <li><strong>Frequenzumrichter (FU):</strong> Analogsollwert an <code>AI1</code>/<code>ACM</code>, Startfreigabe an <code>DI1</code>/<code>FWD</code> über Relais/Schalter, Motor an <code>U / V / W</code>.</li>
+          </ul>
+        </div>
+        <div class="card" style="background:#ffffff; justify-content:center; align-items:center; text-align:center;">
+          <h3 style="width:100%;">ESP32 WROOM DevKit</h3>
+          <img src="esp32.png" alt="ESP32 WROOM" style="max-width:100%; max-height:260px; object-fit:contain; margin:auto;" onerror="this.style.display='none'" />
+          <p style="font-size:12px; color:var(--muted);">
+            Belegte Pins: <code>3.3V</code>, <code>GND</code>, <code>GPIO 4</code> (1-Wire), <code>GPIO 25</code> (<code>%QW0</code>)<br>
+            USB-Port für Upload &amp; Live-Debugger; <code>BOOT</code>-Taste für Flash-Modus.
+          </p>
+        </div>
+      </div>
+    </div>
+    <footer class="slide-footer">
+      <span>Raumtemperatur-Regelung | https://github.com/RwHexa/PlcControllerPID</span>
+      <span>Folie 3 / 15</span>
+    </footer>
+  </section>
+
+  <!-- FOLIE 4: SCHALTPLAN GRAFIK -->
+  <section class="slide">
+    <header class="slide-header">
+      <div>
+        <h2>3. Schaltplan: Gesamtübersicht</h2>
+        <p>Verdrahtung: ESP32 WROOM, 2&times; DS18B20, PWM-0-10V-Konverter, Frequenzumrichter &amp; Drehstrom-Lüftermotor</p>
+      </div>
+      <img src="logo.png" alt="Logo" class="header-logo" onerror="this.style.display='none'" />
+    </header>
+    <div class="slide-body" style="padding: 1.5% 3.5%;">
+      <div class="screenshot-box light">
+        <img src="schaltplan.png" alt="Schaltplan: Temperaturgeregelte Lüftersteuerung"
+             onerror="this.style.display='none'; this.nextElementSibling.style.display='block';" />
+        <div class="img-fallback">
+          Bild <code>schaltplan.png</code> nicht im Ordner gefunden.<br>
+          Bitte <code>schaltplan.png</code> im selben Ordner wie <code>index.html</code> ablegen.
+        </div>
+      </div>
+      <p style="font-size:11.5px; color:var(--muted); text-align:center;">
+        Hinweis: Das PWM-zu-0-10V-Konvertermodul benötigt zusätzlich eine eigene 12 V- oder 24 V-DC-Versorgung (z. B. aus der 24 V-Hilfsspannung des FU).
+      </p>
+    </div>
+    <footer class="slide-footer">
+      <span>Raumtemperatur-Regelung | https://github.com/RwHexa/PlcControllerPID</span>
+      <span>Folie 4 / 15</span>
+    </footer>
+  </section>
+
+  <!-- FOLIE 5: KLEMMENBELEGUNG -->
+  <section class="slide">
+    <header class="slide-header">
+      <div>
+        <h2>4. Detaillierte Klemmen- &amp; Pin-Belegung</h2>
+        <p>Vollständige Pin- und Klemmenzuordnung aller Baugruppen</p>
+      </div>
+      <img src="logo.png" alt="Logo" class="header-logo" onerror="this.style.display='none'" />
+    </header>
+    <div class="slide-body">
+      <table>
+        <thead>
+          <tr>
+            <th>Baugruppe</th>
+            <th>Pin / Klemme</th>
+            <th>Verbunden mit</th>
+            <th>Hinweis / Spezifikation</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>ESP32 WROOM</strong></td>
+            <td><code>3.3V</code></td>
+            <td>VCC von DS18B20 #1 &amp; #2 + Pull-Up</td>
+            <td><strong>Niemals 5 V</strong> an DS18B20 anlegen, wenn DQ am ESP32 hängt (max. 3,3 V Toleranz)!</td>
+          </tr>
+          <tr>
+            <td><strong>ESP32 WROOM</strong></td>
+            <td><code>GND</code></td>
+            <td>GND von DS18B20 #1 &amp; #2 + PWM-Modul (Eingang)</td>
+            <td>Gemeinsames Bezugspotenzial für Sensorik und Logik</td>
+          </tr>
+          <tr>
+            <td><strong>ESP32 WROOM</strong></td>
+            <td><code>GPIO 4</code></td>
+            <td>DQ (Daten) von DS18B20 #1 &amp; #2</td>
+            <td>4,7 k&Omega; Widerstand zwischen <code>GPIO 4</code> und <code>3.3V</code> (bei Kabellängen &gt; 5 m: 2,2 k&Omega;)</td>
+          </tr>
+          <tr>
+            <td><strong>ESP32 WROOM</strong></td>
+            <td><code>GPIO 25 (%QW0)</code></td>
+            <td>PWM / DIN+ am 0–10V-Wandler</td>
+            <td>3,3 V PWM-Signal (im Wandlermodul ggf. Jumper auf 3,3 V Logikpegel setzen)</td>
+          </tr>
+          <tr>
+            <td><strong>PWM-0-10V-Modul</strong></td>
+            <td><code>VCC / GND</code> (Power)</td>
+            <td>Externes 12 V oder 24 V DC Netzteil</td>
+            <td>Erforderlich zur Erzeugung der 10 V Ausgangsspannung (häufig aus 24 V Hilfsspannung des FU)</td>
+          </tr>
+          <tr>
+            <td><strong>PWM-0-10V-Modul</strong></td>
+            <td><code>VOUT / GND</code> (Out)</td>
+            <td><code>AI1</code> (Analogeingang) / <code>ACM</code> (Analog-GND) am FU</td>
+            <td>Geschirmtes Kabel verwenden; Schirm einseitig auf GND/Erde legen</td>
+          </tr>
+          <tr>
+            <td><strong>Frequenzumrichter</strong></td>
+            <td><code>DI1 / FWD</code></td>
+            <td><code>24V</code> (FU-Steuerspannung) über Freigabe</td>
+            <td>Ohne Startbefehl an <code>DI1</code> läuft der FU trotz 0–10 V Sollwert nicht an</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <footer class="slide-footer">
+      <span>Raumtemperatur-Regelung | https://github.com/RwHexa/PlcControllerPID</span>
+      <span>Folie 5 / 15</span>
+    </footer>
+  </section>
+
+  <!-- FOLIE 6: VERDRAHTUNGSHINWEISE -->
+  <section class="slide">
+    <header class="slide-header">
+      <div>
+        <h2>5. Wichtige Verdrahtungs- &amp; Sicherheitshinweise</h2>
+        <p>Schutz der Elektronik und störungsfreie Signalübertragung</p>
+      </div>
+      <img src="logo.png" alt="Logo" class="header-logo" onerror="this.style.display='none'" />
+    </header>
+    <div class="slide-body">
+      <div class="cols-2">
+        <div class="card warn">
+          <h3>Spannungsschutz am ESP32 (3,3 V)</h3>
+          <p style="font-size:14.5px; line-height:1.5;">
+            Die DS18B20-Sensoren <strong>niemals an 5 V</strong> anschließen, solange die Datenleitung <code>DQ</code> am <code>GPIO 4</code> des ESP32 hängt. Der ESP32 toleriert maximal 3,3 V an seinen GPIOs.
+          </p>
+        </div>
+        <div class="card info">
+          <h3>Jumper am PWM-zu-0-10V-Wandler</h3>
+          <p style="font-size:14.5px; line-height:1.5;">
+            Viele Wandlermodule besitzen eine Steckbrücke für den Eingangspegel (<code>5V</code> vs. <code>3.3V</code>). Diesen Jumper unbedingt auf <strong>3.3V</strong> setzen und per Multimeter prüfen, ob bei 100 % PWM tatsächlich <strong>10,0 V</strong> anliegen.
+          </p>
+        </div>
+        <div class="card info">
+          <h3>Potenzialtrennung &amp; Schirmung</h3>
+          <p style="font-size:14.5px; line-height:1.5;">
+            Besitzt der FU keine galvanisch getrennten Steuerklemmen, empfiehlt sich ein <strong>PWM-zu-0-10V-Konverter mit Optokoppler</strong> gegen Störimpulse. Das Analogkabel (<code>AI1/ACM</code>) geschirmt verlegen und den Schirm einseitig auf GND/Erde legen.
+          </p>
+        </div>
+        <div class="card">
+          <h3>Freigabe &amp; Motorschutz</h3>
+          <p style="font-size:14.5px; line-height:1.5;">
+            Ohne Freigabesignal (<code>+24V</code> an <code>DI1/FWD</code>) startet der FU nicht. Die Drehzahlbegrenzung auf mindestens <strong>20 % (2,0 V)</strong> schützt den Lüftermotor vor Überhitzung durch zu geringe Eigenkühlung.
+          </p>
+        </div>
+      </div>
+    </div>
+    <footer class="slide-footer">
+      <span>Raumtemperatur-Regelung | https://github.com/RwHexa/PlcControllerPID</span>
+      <span>Folie 6 / 15</span>
+    </footer>
+  </section>
+
+  <!-- FOLIE 7: C++-BAUSTEIN SCHNITTSTELLE -->
+  <section class="slide">
+    <header class="slide-header">
+      <div>
+        <h2>6. Benutzerdefinierter C/C++-Baustein: Read_2x_DS18B20</h2>
+        <p>Nicht-blockierendes Auslesen der 1-Wire-Temperatursensoren</p>
+      </div>
+      <img src="logo.png" alt="Logo" class="header-logo" onerror="this.style.display='none'" />
+    </header>
+    <div class="slide-body">
+      <div class="cols-2">
+        <div class="card">
+          <h3>Funktionsweise &amp; Bibliotheken</h3>
+          <ul>
+            <li>OpenPLC bringt kein natives 1-Wire-Protokoll für den DS18B20 mit.</li>
+            <li>Abfrage erfolgt <strong>nicht-blockierend</strong> über <code>setWaitForConversion(false)</code>, damit der SPS-Zyklus nicht angehalten wird.</li>
+            <li>Messzyklus im Baustein: alle <code>1000 ms</code> (<code>millis()</code>), Auflösung <code>12 Bit</code>, Fehlerwert bei fehlendem Sensor: <code>-127.0f</code>.</li>
+            <li><strong>Verifizierte Arduino-Bibliotheken:</strong>
+              <ul>
+                <li><code>OneWire</code> (Version <strong>2.3.8</strong>)</li>
+                <li><code>DallasTemperature</code> (Version <strong>4.0.5</strong>)</li>
+              </ul>
+            </li>
+          </ul>
+        </div>
+        <div class="card">
+          <h3>Schnittstelle (Variablentabelle im Baustein)</h3>
+          <table>
+            <thead>
+              <tr><th>Name</th><th>Class</th><th>Type</th><th>Beschreibung</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><code>PIN</code></td><td>Input</td><td><code>INT</code></td><td>GPIO-Pin am ESP32 (Wert: <code>4</code>)</td></tr>
+              <tr><td><code>TEMP1</code></td><td>Output</td><td><code>REAL</code></td><td>Temperatur Sensor 1 in °C</td></tr>
+              <tr><td><code>TEMP2</code></td><td>Output</td><td><code>REAL</code></td><td>Temperatur Sensor 2 in °C</td></tr>
+              <tr><td><code>COUNT</code></td><td>Output</td><td><code>INT</code></td><td>Anzahl erkannter Sensoren am Bus (Soll: <code>2</code>)</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+    <footer class="slide-footer">
+      <span>Raumtemperatur-Regelung | https://github.com/RwHexa/PlcControllerPID</span>
+      <span>Folie 7 / 15</span>
+    </footer>
+  </section>
+
+  <!-- FOLIE 8: C++-QUELLCODE -->
+  <section class="slide">
+    <header class="slide-header">
+      <div>
+        <h2>7. C/C++-Quellcode (Read_2x_DS18B20)</h2>
+        <p>Implementierung für den OpenPLC Funktionsbaustein</p>
+      </div>
+      <img src="logo.png" alt="Logo" class="header-logo" onerror="this.style.display='none'" />
+    </header>
+    <div class="slide-body">
+      <div class="cols-2">
+        <pre>#include &lt;OneWire.h&gt;
+#include &lt;DallasTemperature.h&gt;
+
+OneWire* oneWire = nullptr;
+DallasTemperature* sensors = nullptr;
+unsigned long lastRequest = 0;
+bool initialized = false;
+
+void setup() {
+  TEMP1 = -127.0f;
+  TEMP2 = -127.0f;
+  COUNT = 0;
+  initialized = false;
+}</pre>
+        <pre>void loop() {
+  if (!initialized &amp;&amp; PIN &gt; 0) {
+    oneWire = new OneWire(PIN);
+    sensors = new DallasTemperature(oneWire);
+    sensors-&gt;begin();
+    sensors-&gt;setResolution(12);
+    sensors-&gt;setWaitForConversion(false);
+    sensors-&gt;requestTemperatures();
+    lastRequest = millis();
+    initialized = true;
+  }
+  if (initialized &amp;&amp; (millis() - lastRequest &gt;= 1000)) {
+    COUNT = sensors-&gt;getDeviceCount();
+    if (COUNT &gt;= 1) { TEMP1 = sensors-&gt;getTempCByIndex(0); }
+    else { TEMP1 = -127.0f; }
+    if (COUNT &gt;= 2) { TEMP2 = sensors-&gt;getTempCByIndex(1); }
+    else { TEMP2 = -127.0f; }
+    sensors-&gt;requestTemperatures();
+    lastRequest = millis();
+  }
+}</pre>
+      </div>
+    </div>
+    <footer class="slide-footer">
+      <span>Raumtemperatur-Regelung | https://github.com/RwHexa/PlcControllerPID</span>
+      <span>Folie 8 / 15</span>
+    </footer>
+  </section>
+
+  <!-- FOLIE 9: OPENPLC BESONDERHEITEN -->
+  <section class="slide">
+    <header class="slide-header">
+      <div>
+        <h2>8. OpenPLC 4.3.2: KOP-Bedienung &amp; Target-Auswahl</h2>
+        <p>Wichtige Erkenntnisse für fehlerfreies Kompilieren im Kontaktplan</p>
+      </div>
+      <img src="logo.png" alt="Logo" class="header-logo" onerror="this.style.display='none'" />
+    </header>
+    <div class="slide-body">
+      <div class="cols-2">
+        <div class="card">
+          <h3>1. Zwischenvariablen statt direkter Linien</h3>
+          <p style="font-size:14.5px; line-height:1.5;">
+            Im Kontaktplan von OpenPLC 4.x können Ausgänge von Funktionsbausteinen nicht direkt per Linie an Eingänge des nächsten Bausteins gezogen werden. Stattdessen werden lokale Zwischenvariablen (z. B. <code>rTemp1</code>, <code>rTempMittel</code>, <code>rPID_OUT</code>) verwendet.
+          </p>
+        </div>
+        <div class="card">
+          <h3>2. Execution Control aktivieren (z. B. LIMIT)</h3>
+          <p style="font-size:14.5px; line-height:1.5;">
+            Falls bei einem Baustein im KOP die Pins <code>EN</code> / <code>ENO</code> oder einzelne Eingangsplatzhalter (wie <code>MN</code> beim <code>LIMIT</code>-Baustein) zunächst nicht sichtbar sind, den gesamten Baustein anklicken und in den Eigenschaften <strong>Execution Control</strong> aktivieren.
+          </p>
+        </div>
+        <div class="card">
+          <h3>3. Typumwandlung (TO_UINT)</h3>
+          <p style="font-size:14.5px; line-height:1.5;">
+            Für die Umwandlung des skalierten PWM-Wertes von <code>REAL</code> (<code>rPWM_Real</code>) auf <code>UINT</code> (<code>wFU_Sollwert</code> / <code>%QW0</code>) wird im KOP der Baustein <code>TO_UINT</code> verwendet.
+          </p>
+        </div>
+        <div class="card warn">
+          <h3>4. Zwingende Target-Auswahl: ESP32 WROOM</h3>
+          <p style="font-size:14.5px; line-height:1.5;">
+            Da der C++-Baustein hardwarenahe ESP32-Bibliotheken nutzt, muss als Ziel-Board zwingend <strong>ESP32 WROOM</strong> gewählt werden (nicht <em>OpenPLC Simulator</em>, da dort auf AVR/Arduino Mega <code>SP</code> als Register-Makro kollidiert).
+          </p>
+        </div>
+      </div>
+    </div>
+    <footer class="slide-footer">
+      <span>Raumtemperatur-Regelung | https://github.com/RwHexa/PlcControllerPID</span>
+      <span>Folie 9 / 15</span>
+    </footer>
+  </section>
+
+  <!-- FOLIE 10: VARIABLENTABELLE TEIL 1 -->
+  <section class="slide">
+    <header class="slide-header">
+      <div>
+        <h2>9. Variablentabelle (MAIN) – Teil 1: Sensorik &amp; PI-Regler</h2>
+        <p>Vollständige Deklaration der Eingangs-, Mess- und Reglervariablen</p>
+      </div>
+      <img src="logo.png" alt="Logo" class="header-logo" onerror="this.style.display='none'" />
+    </header>
+    <div class="slide-body">
+      <table>
+        <thead>
+          <tr><th>Name</th><th>Class</th><th>Type</th><th>Location</th><th>Initial Value</th><th>Funktion</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><code>InpSPS1</code></td><td>Local</td><td><code>BOOL</code></td><td><code>(opt. %IX0.0)</code></td><td><code>TRUE</code></td><td><code>TRUE</code> = Automatik, <code>FALSE</code> = Handbetrieb</td></tr>
+          <tr><td><code>rTemp1</code></td><td>Local</td><td><code>REAL</code></td><td>–</td><td><code>0.0</code></td><td>Messwert Sensor 1 (°C)</td></tr>
+          <tr><td><code>rTemp2</code></td><td>Local</td><td><code>REAL</code></td><td>–</td><td><code>0.0</code></td><td>Messwert Sensor 2 (°C)</td></tr>
+          <tr><td><code>iSensorCount</code></td><td>Local</td><td><code>INT</code></td><td>–</td><td><code>0</code></td><td>Anzahl erkannter DS18B20</td></tr>
+          <tr><td><code>rTempSumme</code></td><td>Local</td><td><code>REAL</code></td><td>–</td><td><code>0.0</code></td><td>Summe aus <code>rTemp1</code> und <code>rTemp2</code></td></tr>
+          <tr><td><code>rTeiler</code></td><td>Local</td><td><code>REAL</code></td><td>–</td><td><code>2.0</code></td><td>Divisor für Mittelwertbildung</td></tr>
+          <tr><td><code>rTempMittel</code></td><td>Local</td><td><code>REAL</code></td><td>–</td><td><code>20.0</code></td><td>Gemittelte Raumtemperatur (<code>PV</code>)</td></tr>
+          <tr><td><code>KP_Wert</code></td><td>Local</td><td><code>REAL</code></td><td>–</td><td><code>-5.0</code></td><td>Proportionalbeiwert (<strong>negativ für Kühlung!</strong>)</td></tr>
+          <tr><td><code>TR_Wert</code></td><td>Local</td><td><code>REAL</code></td><td>–</td><td><code>60.0</code></td><td>Nachstellzeit in Sekunden (<strong>darf nie 0.0 sein!</strong>)</td></tr>
+          <tr><td><code>TD_Wert</code></td><td>Local</td><td><code>REAL</code></td><td>–</td><td><code>0.0</code></td><td>Vorhaltezeit (deaktiviert bei Raumluft)</td></tr>
+          <tr><td><code>Ziklus</code></td><td>Local</td><td><code>TIME</code></td><td>–</td><td><code>T#500ms</code></td><td>Abtastzeit (muss Task-Intervall entsprechen)</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <footer class="slide-footer">
+      <span>Raumtemperatur-Regelung | https://github.com/RwHexa/PlcControllerPID</span>
+      <span>Folie 10 / 15</span>
+    </footer>
+  </section>
+
+  <!-- FOLIE 11: VARIABLENTABELLE TEIL 2 -->
+  <section class="slide">
+    <header class="slide-header">
+      <div>
+        <h2>9. Variablentabelle (MAIN) – Teil 2: Begrenzung &amp; PWM-Ausgang</h2>
+        <p>Stellgrößenbegrenzung, Skalierung und Hardware-Ausgang %QW0</p>
+      </div>
+      <img src="logo.png" alt="Logo" class="header-logo" onerror="this.style.display='none'" />
+    </header>
+    <div class="slide-body">
+      <table>
+        <thead>
+          <tr><th>Name</th><th>Class</th><th>Type</th><th>Location</th><th>Initial Value</th><th>Funktion</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><code>rPID_OUT</code></td><td>Local</td><td><code>REAL</code></td><td>–</td><td><code>0.0</code></td><td>Unbegrenzter Reglerausgang (<code>XOUT</code>)</td></tr>
+          <tr><td><code>rMinDrehzahl</code></td><td>Local</td><td><code>REAL</code></td><td>–</td><td><code>20.0</code></td><td>Untere Begrenzung (<code>20 % = 2 V</code> Motorschutz)</td></tr>
+          <tr><td><code>rMaxDrehzahl</code></td><td>Local</td><td><code>REAL</code></td><td>–</td><td><code>100.0</code></td><td>Obere Begrenzung (<code>100 % = 10 V</code> Volllast)</td></tr>
+          <tr><td><code>rFU_Prozent</code></td><td>Local</td><td><code>REAL</code></td><td>–</td><td><code>20.0</code></td><td>Begrenzte Stellgröße in %</td></tr>
+          <tr><td><code>rFaktor_PWM</code></td><td>Local</td><td><code>REAL</code></td><td>–</td><td><code>655.35</code></td><td>Skalierungsfaktor (<code>65535 / 100 %</code>)</td></tr>
+          <tr><td><code>rPWM_Real</code></td><td>Local</td><td><code>REAL</code></td><td>–</td><td><code>0.0</code></td><td>Zwischenwert für PWM-Skalierung</td></tr>
+          <tr><td><code>wFU_Sollwert</code></td><td>Local</td><td><code>UINT</code></td><td><code>%QW0</code></td><td><code>0</code></td><td>Physischer 16-Bit PWM-Ausgang (<code>0–65535</code>)</td></tr>
+        </tbody>
+      </table>
+      <div class="card info">
+        <h3>Umrechnungsbeispiel (Minimaldrehzahl 20 %)</h3>
+        <p style="font-size:14px;">
+          <code>rFU_Prozent = 20.0</code> &times; <code>rFaktor_PWM = 655.35</code> &rarr; <code>rPWM_Real = 13107.0</code> &rarr; <code>wFU_Sollwert (%QW0) = 13107</code> &rarr; <strong>2,0 V DC</strong> am Analogausgang.
+        </p>
+      </div>
+    </div>
+    <footer class="slide-footer">
+      <span>Raumtemperatur-Regelung | https://github.com/RwHexa/PlcControllerPID</span>
+      <span>Folie 11 / 15</span>
+    </footer>
+  </section>
+
+  <!-- FOLIE 12: KOP TEIL 1 + SCREENSHOT -->
+  <section class="slide">
+    <header class="slide-header">
+      <div>
+        <h2>10. Kontaktplan Teil 1: Sensor-Auswertung &amp; Eingang PID0</h2>
+        <p>Signalfluss Schritte 1–4 im OpenPLC Editor 4.3.2</p>
+      </div>
+      <img src="logo.png" alt="Logo" class="header-logo" onerror="this.style.display='none'" />
+    </header>
+    <div class="slide-body">
+      <div class="card" style="padding:10px 14px;">
+        <ol style="font-size:13px; line-height:1.4;">
+          <li><strong><code>READ_2X_DS18B20</code>:</strong> <code>EN</code> &larr; Stromschiene | <code>PIN</code> &larr; <code>4</code> | <code>TEMP1</code> &rarr; <code>rTemp1</code> | <code>TEMP2</code> &rarr; <code>rTemp2</code> | <code>COUNT</code> &rarr; <code>iSensorCount</code></li>
+          <li><strong><code>ADD</code>:</strong> <code>EN</code> &larr; <code>ENO (Sensor)</code> | <code>IN1</code> &larr; <code>rTemp1</code> | <code>IN2</code> &larr; <code>rTemp2</code> | <code>OUT</code> &rarr; <code>rTempSumme</code></li>
+          <li><strong><code>DIV</code>:</strong> <code>EN</code> &larr; <code>ENO (ADD)</code> | <code>IN1</code> &larr; <code>rTempSumme</code> | <code>IN2</code> &larr; <code>rTeiler (2.0)</code> | <code>OUT</code> &rarr; <code>rTempMittel</code></li>
+          <li><strong><code>PID0</code> (Eingang):</strong> <code>EN</code> &larr; <code>ENO (DIV)</code> | <code>AUTO</code> &larr; <code>InpSPS1</code> | <code>PV</code> &larr; <code>rTempMittel</code> | <code>SP</code> &larr; <code>22.0</code> | <code>X0</code> &larr; <code>19.5</code> | <code>KP</code> &larr; <code>KP_Wert</code> | <code>TR</code> &larr; <code>TR_Wert</code> | <code>TD</code> &larr; <code>TD_Wert</code> | <code>CYCLE</code> &larr; <code>Ziklus</code></li>
+        </ol>
+      </div>
+      <div class="screenshot-box">
+        <img src="kop_teil1.png" alt="KOP Teil 1: Sensor-Auswertung, ADD, DIV und PID0"
+             onerror="this.style.display='none'; this.nextElementSibling.style.display='block';" />
+        <div class="img-fallback">
+          Bild <code>kop_teil1.png</code> noch nicht im Ordner gefunden.<br>
+          Screenshot des Eingangsnetzwerks (<code>READ_2X_DS18B20</code>, <code>ADD</code>, <code>DIV</code>, <code>PID0</code>) aus OpenPLC Editor 4.3.2 als <code>kop_teil1.png</code> ablegen.
+        </div>
+      </div>
+    </div>
+    <footer class="slide-footer">
+      <span>Raumtemperatur-Regelung | https://github.com/RwHexa/PlcControllerPID</span>
+      <span>Folie 12 / 15</span>
+    </footer>
+  </section>
+
+  <!-- FOLIE 13: KOP TEIL 2 + SCREENSHOT -->
+  <section class="slide">
+    <header class="slide-header">
+      <div>
+        <h2>10. Kontaktplan Teil 2: Ausgangsbeschaltung auf %QW0</h2>
+        <p>Signalfluss Schritte 4–7 im OpenPLC Editor 4.3.2 (PID0, LIMIT, MUL, TO_UINT)</p>
+      </div>
+      <img src="logo.png" alt="Logo" class="header-logo" onerror="this.style.display='none'" />
+    </header>
+    <div class="slide-body">
+      <div class="card" style="padding:10px 14px;">
+        <ol start="4" style="font-size:13px; line-height:1.4;">
+          <li><strong><code>PID0</code> (Ausgang):</strong> <code>XOUT</code> &rarr; <code>rPID_OUT</code></li>
+          <li><strong><code>LIMIT</code> (Execution Control aktiv):</strong> <code>EN</code> &larr; <code>ENO (PID0)</code> | <code>MN</code> &larr; <code>rMinDrehzahl</code> | <code>IN</code> &larr; <code>rPID_OUT</code> | <code>MX</code> &larr; <code>rMaxDrehzahl</code> | <code>OUT</code> &rarr; <code>rFU_Prozent</code></li>
+          <li><strong><code>MUL</code>:</strong> <code>EN</code> &larr; <code>ENO (LIMIT)</code> | <code>IN1</code> &larr; <code>rFU_Prozent</code> | <code>IN2</code> &larr; <code>rFaktor_PWM (655.35)</code> | <code>OUT</code> &rarr; <code>rPWM_Real</code></li>
+          <li><strong><code>TO_UINT</code>:</strong> <code>EN</code> &larr; <code>ENO (MUL)</code> | <code>IN</code> &larr; <code>rPWM_Real</code> | <code>OUT</code> &rarr; <code>wFU_Sollwert (%QW0)</code></li>
+        </ol>
+      </div>
+      <div class="screenshot-box">
+        <img src="kop_teil2.png" alt="KOP Teil 2: PID0, LIMIT, MUL, TO_UINT auf %QW0"
+             onerror="this.style.display='none'; this.nextElementSibling.style.display='block';" />
+        <div class="img-fallback">
+          Bild <code>kop_teil2.png</code> noch nicht im Ordner gefunden.<br>
+          Screenshot von Seite 6 der PDF als <code>kop_teil2.png</code> im selben Ordner speichern.
+        </div>
+      </div>
+    </div>
+    <footer class="slide-footer">
+      <span>Raumtemperatur-Regelung | https://github.com/RwHexa/PlcControllerPID</span>
+      <span>Folie 13 / 15</span>
+    </footer>
+  </section>
+
+  <!-- FOLIE 14: CHECKLISTE 1-3 -->
+  <section class="slide">
+    <header class="slide-header">
+      <div>
+        <h2>11. Checkliste für die Inbetriebnahme (Schritte 1–3)</h2>
+        <p>Vorbereitung und Upload im OpenPLC Editor 4.3.2</p>
+      </div>
+      <img src="logo.png" alt="Logo" class="header-logo" onerror="this.style.display='none'" />
+    </header>
+    <div class="slide-body">
+      <div class="cols-3">
+        <div class="card">
+          <h3>1. Task-Intervall prüfen</h3>
+          <ul>
+            <li>Im Projektbaum unter <code>config0 &rarr; res0 &rarr; task0</code> öffnen.</li>
+            <li>Sicherstellen, dass das Intervall exakt auf <code>T#500ms</code> steht.</li>
+            <li>Muss identisch zur Variable <code>Ziklus</code> sein, damit die Integrationszeit <code>TR</code> exakt arbeitet.</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h3>2. I/O-Mapping kontrollieren</h3>
+          <ul>
+            <li>Unter <code>Device &rarr; I/O Config</code> prüfen, dass <code>%QW0</code> auf den gewünschten PWM-Pin (z. B. <code>GPIO 25</code>) gemappt ist.</li>
+            <li>Kontrollieren, dass <strong><code>GPIO 4</code> dort nicht belegt</strong> ist (reserviert für den 1-Wire-Bus).</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h3>3. Upload auf den ESP32</h3>
+          <ul>
+            <li>ESP32 per USB-Datenkabel verbinden und erkannten COM-Port im OpenPLC Editor wählen.</li>
+            <li>Im Upload-Dialog den Haken bei <strong><code>Compile only mode</code></strong> entfernen und flashen.</li>
+            <li>Wartet der Upload bei <code>Connecting...</code>: kurz die <strong><code>BOOT</code></strong>-Taste am ESP32 gedrückt halten.</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+    <footer class="slide-footer">
+      <span>Raumtemperatur-Regelung | https://github.com/RwHexa/PlcControllerPID</span>
+      <span>Folie 14 / 15</span>
+    </footer>
+  </section>
+
+  <!-- FOLIE 15: CHECKLISTE 4-5 -->
+  <section class="slide">
+    <header class="slide-header">
+      <div>
+        <h2>12. Live-Test, Sicherheit &amp; Regler-Feintuning (Schritte 4–5)</h2>
+        <p>Kontrollmessungen ohne Motor und Optimierung im Betrieb</p>
+      </div>
+      <img src="logo.png" alt="Logo" class="header-logo" onerror="this.style.display='none'" />
+    </header>
+    <div class="slide-body">
+      <div class="cols-2">
+        <div class="card warn">
+          <h3>4. Live-Debugger &amp; Spannungstest ohne Motor</h3>
+          <ul>
+            <li>Über das <strong>Brillen-Symbol (Debugger)</strong> verbinden.</li>
+            <li>Prüfen, ob <code>iSensorCount = 2</code> anzeigt und <code>rTemp1</code> / <code>rTemp2</code> plausible Raumtemperaturen liefern.</li>
+            <li><strong>Vor FU-Freigabe:</strong> Mit einem Multimeter am Ausgang des PWM-zu-0-10V-Wandlers prüfen, ob bei <code>rFU_Prozent = 20.0</code> exakt <strong>2,0 V DC</strong> anliegen.</li>
+          </ul>
+        </div>
+        <div class="card info">
+          <h3>5. Regler-Feintuning</h3>
+          <ul>
+            <li>Falls der Lüfter im Betrieb zu stark schwingt: <code>KP_Wert</code> betragsmäßig verkleinern (z. B. von <code>-5.0</code> auf <code>-3.0</code>).</li>
+            <li>Alternativ oder ergänzend die Nachstellzeit <code>TR_Wert</code> erhöhen (z. B. von <code>60.0</code> auf <code>90.0</code>).</li>
+            <li>Vorhaltezeit bleibt bei träger Raumluft deaktiviert (<code>TD_Wert = 0.0</code>).</li>
+            <li>Projekt-Repository: <code>github.com/RwHexa/PlcControllerPID</code></li>
+          </ul>
+        </div>
+      </div>
+    </div>
+    <footer class="slide-footer">
+      <span>Raumtemperatur-Regelung | https://github.com/RwHexa/PlcControllerPID</span>
+      <span>Folie 15 / 15</span>
+    </footer>
+  </section>
+
+</div>
+
+<div class="controls">
+  <button onclick="changeSlide(-1)">&larr; Zurück</button>
+  <span id="counter">Folie 1 / 15</span>
+  <button onclick="changeSlide(1)">Weiter &rarr;</button>
+  <button onclick="toggleFullscreen()">Vollbild (F)</button>
+  <button onclick="window.print()">Als PDF drucken</button>
+</div>
+
+<script>
+  const slides = document.querySelectorAll('.slide');
+  const counter = document.getElementById('counter');
+  let current = 0;
+
+  function showSlide(index) {
+    slides[current].classList.remove('active');
+    current = (index + slides.length) % slides.length;
+    slides[current].classList.add('active');
+    counter.textContent = `Folie ${current + 1} / ${slides.length}`;
+  }
+
+  function changeSlide(delta) {
+    showSlide(current + delta);
+  }
+
+  function toggleFullscreen() {
+    if (!document.fullscreenElement) {
+      document.documentElement.requestFullscreen();
+    } else {
+      document.exitFullscreen();
+    }
+  }
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowRight' || e.key === 'PageDown' || e.key === ' ') {
+      e.preventDefault();
+      changeSlide(1);
+    } else if (e.key === 'ArrowLeft' || e.key === 'PageUp') {
+      e.preventDefault();
+      changeSlide(-1);
+    } else if (e.key.toLowerCase() === 'f') {
+      toggleFullscreen();
+    }
+  });
+</script>
+</body>
+</html>
