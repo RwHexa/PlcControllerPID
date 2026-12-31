@@ -1,0 +1,36 @@
+{
+  "deviceBoard": "ESP32 WROOM",
+  "communicationPort": "COM3",
+  "runtimeIpAddress": "",
+  "vendorScreenData": {
+    "modbus_rtu": {
+      "enabled": true,
+      "rtu_baud_rate": "115200",
+      "rtu_interface": "Serial"
+    },
+    "modbus_tcp": {
+      "enabled": false
+    }
+  },
+  "vendorScreenDataByBoard": {
+    "ESP32 WROOM": {
+      "modbus_rtu": {
+        "enabled": true,
+        "rtu_baud_rate": "115200",
+        "rtu_interface": "Serial"
+      },
+      "modbus_tcp": {
+        "enabled": false
+      }
+    },
+    "OpenPLC Simulator": {}
+  },
+  "selectedPlatformOptions": {},
+  "vppPackagePinsByBoard": {
+    "ESP32 WROOM": {
+      "packageId": "com.openplc.espressif",
+      "version": "1.1.1",
+      "contentHash": "sha256:41446e5b70b2bc7a5378024da52e70c1554ce88c3ea6eae47682daa656336067"
+    }
+  }
+}

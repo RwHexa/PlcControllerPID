@@ -1,0 +1,10 @@
+{
+  "ESP32 WROOM": [
+    {
+      "pin": "25",
+      "pinType": "analogOutput",
+      "address": "%QW0",
+      "alias": ""
+    }
+  ]
+}
